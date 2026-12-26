@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#07070b">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<link rel="icon" type="image/png" href="assets/icon.png">
+<title>鐵衝之約</title>
+<style>
+html,body{margin:0;height:100%;background:#07070b;color:#fff3d2;overflow:hidden;font-family:"Songti TC","Noto Serif TC","PMingLiU",serif}
+#load{position:fixed;inset:0;z-index:9;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;background:#07070b;font-size:18px;line-height:1.5;text-align:center;transition:opacity .4s}
+#load h1{margin:0;font-size:38px;letter-spacing:6px;color:#ffdf8a}
+#bar{display:flex;gap:4px;width:220px;height:22px;padding:4px;box-sizing:border-box;background:#0b0a0c;border:1px solid #a98442;border-radius:5px}#bar i{flex:1;opacity:.14;transition:opacity .2s}
+#retry{font:700 20px "Songti TC","Noto Serif TC",serif;color:#fff3d2;width:220px;min-height:54px;border:3px solid #0b0a0c;border-radius:9px;background:#a9701a;box-shadow:0 0 0 1px #a98442}
+</style>
+</head>
+<body>
+<div id="app">
+  <canvas id="g"></canvas><canvas id="c"></canvas><canvas id="f"></canvas>
+  <div id="hud" hidden>
+    <div id="pb" class="plate lead"></div><div id="mid"></div><div id="po" class="plate lead"></div>
+    <div id="top"><div id="say" class="lead"></div><div id="info" class="lead"></div></div>
+    <div id="ctl">
+      <div id="res" class="lead" hidden></div>
+      <div id="pick"></div>
+      <div id="go"><div id="jfit" hidden></div><div id="met"></div><button id="act" class="gb lead now" data-do="act" tabindex="-1"><div id="glow"></div><span id="actT"></span></button></div>
+    </div>
+    <div id="keys"></div>
+  </div>
+  <div id="ahud" hidden>
+    <div id="a0" class="plate lead"></div><div id="amid"></div><div id="a1" class="plate lead"></div>
+    <div id="atop"><div id="atip"></div><div id="asay" class="lead"></div></div>
+    <div id="padG" class="pad lead blue"></div><div id="padA" class="pad lead red"></div><div id="foul" class="lead"></div><div id="afit" hidden></div>
+    <div id="akeys"></div>
+  </div>
+  <canvas id="r"></canvas>
+  <div id="hero" hidden aria-hidden="true"><div class="shade"></div><canvas id="spare" width="500" height="700" hidden></canvas><div class="breath"><div id="fig" hidden><img alt=""><img alt=""><img alt=""><img alt=""><img alt=""><img alt=""><div id="gleam"></div></div></div></div>
+  <div id="page"></div>
+  <img id="ghost" alt="" hidden>
+</div>
+<div id="load"><h1>鐵衝之約</h1><div id="bar"></div><div id="loadT">正在點亮花窗…</div><button id="retry" hidden>重試</button></div>
+<script>
+// 《鐵衝之約》入口：只負責載入。規則 js/rules.js、流程 js/game.js、畫面 js/joust-view.js（長槍）、foot.js＋arena-view.js（擂台）、ui.js（選單與按鈕）、home.js（主畫面的騎士）、ui-icons.js（圖示總表）。
+// 這裡只抓主畫面背景與長槍要用的圖；騎士的裝扮由 home.js 抓，擂台的大圖等選到擂台才載（foot.js）。
+// 每個檔案都帶版本號，換版時手機不會拿到新舊混在一起的快取；路徑都是相對的，子資料夾與離線開啟都能用。
+const BUILD = 'm6.4k';   // 版本標記：顯示在主畫面右上，用來確認手機載入的是新版
+(() => {
+  const E = id => document.getElementById(id), FILES = ['assets/atlas.js', 'assets/arena-atlas.js', 'assets/ui-atlas.js', 'assets/scene-atlas.js', 'assets/home-atlas.js', 'js/ui-icons.js', 'js/rules.js', 'js/audio.js', 'js/stage.js', 'assets/fight-atlas.js', 'js/skin.js', 'assets/chop-atlas.js', 'js/chop.js', 'js/foot.js', 'js/arena-view.js', 'js/arena.js', 'assets/jouster-atlas.js', 'assets/horse-rig.js', 'js/horse.js', 'js/joust-view.js', 'js/coach.js', 'js/home.js', 'js/ui.js', 'js/game.js'];
+  if (!/[?&]hit=normal/.test(location.search)) FILES.splice(-1, 0, 'js/strong.js');      // 砍頭的加重演出；?hit=normal 關掉，除錯對照用
+  const total = FILES.length + 1 + 5, cols = ['#2459ab', '#a9701a', '#ab2b2a', '#3f7a45', '#e8b84a', '#2f6d8c']; let n = 0, slow;
+  E('bar').innerHTML = Array.from({ length: 11 }, (_, i) => `<i style="background:${cols[i % 6]}"></i>`).join('');
+  const tick = () => { n++; [...E('bar').children].forEach((e, i) => { if (i < Math.round(n / total * 11)) e.style.opacity = 1; }); };
+  const file = (tag, src) => new Promise((ok, no) => { const e = document.createElement(tag), u = src + '?v=' + BUILD; if (tag === 'link') { e.rel = 'stylesheet'; e.href = u; } else { e.async = false; e.src = u; } e.onload = () => { tick(); ok(); }; e.onerror = () => no(new Error(src)); document.head.appendChild(e); });
+  const fail = again => { clearTimeout(slow); E('loadT').innerHTML = '有些檔案沒載完，<br>請檢查網路後再試一次。'; E('retry').hidden = false; E('retry').onclick = again; };
+  const code = Promise.all([file('link', 'css/ui.css'), ...FILES.map(f => file('script', f))]);
+  function images() {
+    E('retry').hidden = true; E('loadT').textContent = '正在點亮花窗…'; slow = setTimeout(() => { E('loadT').innerHTML = '網路有點慢，還在載入…'; }, 12000);
+    Promise.all([Joust.load(tick), Hero.load(tick), Icons.load()]).then(() => { clearTimeout(slow); boot(); E('load').style.opacity = 0; E('load').style.pointerEvents = 'none'; setTimeout(() => E('load').remove(), 420); }, () => fail(images));      // 已經載好的圖不重抓
+  }
+  code.then(images, () => fail(() => location.reload()));
+})();
+</script>
+</body>
+</html>
